@@ -1,0 +1,8 @@
+# run dbt from this folder: dbt looks for profiles.yml in the current directory first
+retail_analytics:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('RETAIL_DUCKDB_PATH', '../data/warehouse/retail.duckdb') }}"
+      threads: 4

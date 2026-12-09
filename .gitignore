@@ -1,0 +1,23 @@
+# data and the database are generated, never committed
+data/raw/*
+data/warehouse/*
+!data/**/.gitkeep
+*.duckdb
+*.duckdb.wal
+
+# secrets and environments
+.env
+*.token
+venv/
+.venv/
+
+# dbt build artefacts
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+dbt/.user.yml
+logs/
+
+# python and notebooks
+__pycache__/
+.ipynb_checkpoints/
