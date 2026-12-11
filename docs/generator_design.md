@@ -2,7 +2,7 @@
 
 The generator plays the role of the shop's source system. It writes raw tables that look like a real e-commerce extract, including its quirks, and it follows a small set of behaviour settings (seasonality, campaign lifts, buying process and so on), described below.
 
-All values marked *target* are **invented**. They were chosen to sit within typical public ranges for online fashion retail and are not taken from any company. The shop is a fictional, apparel-led fashion brand.
+All values marked *target* are **invented**. They were chosen to sit within typical public ranges for online fashion retail and are not taken from any company's data. The shop is a simulated, apparel-led online fashion retailer.
 
 ## 1. Scope
 

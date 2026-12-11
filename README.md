@@ -2,7 +2,7 @@
 
 An end-to-end online retail analytics project built on **synthetic data**: a data generator plays the role of the shop's source system, a dbt project builds a star schema in DuckDB, and Python notebooks cover customer segmentation, customer lifetime value, a second-purchase score, campaign lift and sales forecasting. A Plotly Dash app sits on top.
 
-No real company data is used. The shop is a fictional, apparel-led fashion brand. All numbers come from the generator, whose settings are invented values within typical public ranges for online fashion retail, documented in `docs/generator_design.md`.
+No real company data is used. The shop is a simulated online fashion retailer: apparel-led, selling on its own website and app in 8 European markets. All numbers come from the generator, whose settings are invented values within typical public ranges for online fashion retail, documented in `docs/generator_design.md`.
 
 ## Structure
 
@@ -38,4 +38,4 @@ Warehouse schemas: `raw` (loaded by Python, untouched), `staging`, `intermediate
 
 ## Status
 
-Phase 0 (set-up) is done.  Next: phase 1, the brief. See `docs/project_plan.md`.
+Phase 0 (set-up) and phase 1 (business understanding, `docs/brief.md`) are done. Next: phase 2, the data generator. See `docs/project_plan.md`.

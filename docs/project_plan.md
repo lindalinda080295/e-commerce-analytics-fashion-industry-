@@ -4,12 +4,13 @@
 
 | # | Goal | Phase | Output |
 |---|---|---|---|
-| 1 | Identify what drives sales | 10 | ranked driver list with estimated lift and margin cost for each |
-| 2 | Assess impact and seasonality | 11 | seasonality index per category and week, campaign scorecard |
-| 3 | Segment customers | 9 | named segments with size, revenue share and profile |
-| 4 | Recommend targeted actions | 12 | action and test proposal per segment |
-| 5 | Improve forecast accuracy | 13 | benchmark, walk-forward errors, improvement over the benchmark |
-| 6 | Forecasting model for planning | 13, 14 | P10/P50/P90 forecasts, scenarios, forecast monitor |
+| 1 | Know our customers | 9 | named segments with size, revenue share, profile and CLV |
+| 2 | Find what moves sales | 10 | ranked driver list with estimated lift and margin cost for each |
+| 3 | Measure seasons and campaigns | 11 | seasonality index per category and week, campaign scorecard |
+| 4 | Turn segments into actions | 12 | action and test proposal per segment |
+| 5 | Forecast demand for planning | 13, 14 | benchmark, walk-forward errors, P10/P50/P90 forecasts, scenarios, forecast monitor |
+
+The business question, team and decision behind each goal are in `docs/brief.md`, section 2.
 
 ## Phases
 
@@ -24,32 +25,17 @@
 | 6. EDA | behaviour on staging data, each finding becomes a modelling rule | `notebooks/02_eda_*` |
 | 7. dbt intermediate | business rules and grain changes | `int_*` |
 | 8. dbt gold | star schema: dimensions with surrogate keys (customer with type-2 history of subscription status), atomic facts, tests | `dim_*`, `fact_*` |
-| 9. Customer segmentation (Goal 3) | RFM, K-means + tree, BG/NBD + Gamma-Gamma, second-purchase score, segment profiles | notebooks, segments back in the warehouse |
-| 10. Sales drivers (Goal 1) | funnel decomposition, driver regression, gradient boosting with SHAP, paid media response | notebooks |
-| 11. Seasonality and campaign impact (Goal 2) | decomposition per category, campaign lift with a bootstrap, pull-forward, incremental margin | notebooks |
+| 9. Customer segmentation (Goal 1) | RFM, K-means + tree, BG/NBD + Gamma-Gamma, second-purchase score, segment profiles | notebooks, segments back in the warehouse |
+| 10. Sales drivers (Goal 2) | funnel decomposition, driver regression, gradient boosting with SHAP, paid media response | notebooks |
+| 11. Seasonality and campaign impact (Goal 3) | decomposition per category, campaign lift with a bootstrap, pull-forward, incremental margin | notebooks |
 | 12. Targeted actions (Goal 4) | action, owner, metric and test design per segment, power analysis, impact vs. effort | `docs/action_proposal.md` |
-| 13. Forecasting (Goals 5-6) | walk-forward evaluation, a small model set, a simple ensemble, intervals, scenarios | `forecasting/`, `fact_forecast` |
+| 13. Forecasting (Goal 5) | walk-forward evaluation, a small model set, a simple ensemble, intervals, scenarios | `forecasting/`, `fact_forecast` |
 | 14. Dashboard | Plotly Dash on the star schema, forecast monitor and scenarios | `dashboard/` |
 | 15. Portfolio | README, architecture diagram, decision log, lessons | public repo |
 
 ## KPI definitions (phase 1)
 
-Fixed once in `docs/brief.md` and used everywhere. All amounts in EUR, converted with the monthly rate.
-
-| KPI | Definition |
-|---|---|
-| Gross sales | sale lines before discount, minus cancellations |
-| Net sales (booking date) | sales minus discounts minus cancellations booked on the order date, minus returns booked on the return date. Every past day is complete, so this is the forecast target |
-| Net revenue (order view) | per order: value paid minus that order's returns. Complete only for orders older than about 30 days (return lag), used for customer analysis |
-| Margin | net revenue minus unit cost of kept items |
-| Margin rate | margin / original-price value of the kept items (list price before discount). The base stays the same with or without a discount, so the rate shows directly how much margin a discount gives away |
-| Orders | distinct orders with at least one kept or returned sale line |
-| AOV | net revenue / orders |
-| Conversion rate | sessions with an order / sessions |
-| Add-to-cart rate | sessions with `added_to_cart` / sessions |
-| Repeat rate | share of buyers with a purchase on a second day |
-| CAC | paid media spend / new buyers |
-| ROAS | revenue attributed to a channel / channel spend |
+The KPI definitions and counting rules are fixed in `docs/brief.md`, section 4, and used everywhere.
 
 ## Sales drivers (phase 10)
 
@@ -88,7 +74,7 @@ The forecast follows the decision it supports:
 |---|---|---|---|
 | Orders and net sales (booking date) | per market, per day | 7 days | staff and dispatch, short-term cash |
 | Units | per category × market, per week | 4 weeks | stock replenishment |
-| Net sales (optional) | per market, per month | 3 months | budget |
+| Net sales | per market, per month | 3 months | budget |
 
 - **Net sales target:** booked by date, so returns count on the day they are booked. Recent days are complete at forecast time. Returns follow sales by about 2-6 weeks, so lagged sales are a feature for the returns part.
 - **Units target:** sold units minus cancellations (demand at order time), not net of returns.
