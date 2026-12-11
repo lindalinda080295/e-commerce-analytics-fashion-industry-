@@ -6,6 +6,7 @@ duckdb==2.0.1
 dbt-core==1.12.8
 dbt-duckdb==1.11.1
 pyyaml==6.0.4
+holidays==0.109              # 0.110 and newer need python-dateutil 4, dbt needs below 3
 
 # analysis and models
 scikit-learn==1.4.2

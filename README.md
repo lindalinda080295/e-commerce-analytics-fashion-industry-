@@ -20,10 +20,10 @@ No real company data is used. The shop is a simulated online fashion retailer: a
 
 ## Set-up
 
-Python 3.12.
+Python 3.12. Newer versions (3.13, 3.14) do not work with the pinned packages. If your system Python is newer, install 3.12 with pyenv (`pyenv install 3.12`).
 
 ```bash
-python3 -m venv .venv
+python3.12 -m venv .venv    # or: ~/.pyenv/versions/3.12.11/bin/python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
@@ -36,6 +36,14 @@ The DuckDB file is created on first connection. Set `RETAIL_DUCKDB_PATH` to use 
 
 Warehouse schemas: `raw` (loaded by Python, untouched), `staging`, `intermediate` and `gold` (built by dbt).
 
+## Generating the data
+
+```bash
+python -m generator.run    # about 30 seconds, writes 11 CSV files (about 320 MB) to data/raw/
+```
+
+The generator plays the shop's source system. It simulates customers who buy following a BG/NBD-like process, campaigns with their own discount depth, paid media that follows demand, returns, sessions and emails, all from the settings in `generator/config.yaml` with a fixed seed (same settings, same data). Exchange rates are real monthly ECB rates (fetched on each run, so it needs internet) and holidays are real public holidays (`holidays` package). The raw tables keep typical source quirks, such as text timestamps, negative return lines and a repeated order header. The design is in `docs/generator_design.md`.
+
 ## Status
 
-Phase 0 (set-up) and phase 1 (business understanding, `docs/brief.md`) are done. Next: phase 2, the data generator. See `docs/project_plan.md`.
+Phase 0 (set-up), phase 1 (business understanding, `docs/brief.md`) and phase 2 (data generator, `generator/`) are done. Next: phase 3, loading the raw files into DuckDB. See `docs/project_plan.md`.
