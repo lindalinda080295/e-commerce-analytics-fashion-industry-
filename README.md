@@ -11,6 +11,7 @@ No real company data is used. The shop is a simulated online fashion retailer: a
 | ----------------- | ------------------------------------------------------- |
 | `docs/`           | brief, project plan, generator design, decision log     |
 | `generator/`      | Python scripts that create the raw source tables        |
+| `ingest/`         | loader from the raw files into DuckDB                   |
 | `data/raw/`       | generated raw files (not committed)                     |
 | `data/warehouse/` | the DuckDB database (not committed)                     |
 | `dbt/`            | staging, intermediate and star-schema models with tests |
@@ -34,7 +35,13 @@ dbt debug    # checks the connection to data/warehouse/retail.duckdb
 
 The DuckDB file is created on first connection. Set `RETAIL_DUCKDB_PATH` to use another location. Notebooks use the kernel "Python (retail-analytics)" (`python -m ipykernel install --user --name retail-analytics`).
 
-Warehouse schemas: `raw` (loaded by Python, untouched), `staging`, `intermediate` and `gold` (built by dbt).
+Warehouse schemas: `raw` (loaded by Python, untouched), `staging`, `intermediate` and `gold` (built by dbt). In medallion terms:
+
+| Layer  | Schema                    | Content                                                        |
+| ------ | ------------------------- | -------------------------------------------------------------- |
+| Bronze | `raw`                     | source tables as delivered, every column as text               |
+| Silver | `staging`, `intermediate` | one cleaned model per source, then business rules and grain changes |
+| Gold   | `gold`                    | star schema (dimensions and facts) that the analysis reads     |
 
 ## Generating the data
 
@@ -44,6 +51,14 @@ python -m generator.run    # about 30 seconds, writes 11 CSV files (about 320 MB
 
 The generator plays the shop's source system. It simulates customers who buy following a BG/NBD-like process, campaigns with their own discount depth, paid media that follows demand, returns, sessions and emails, all from the settings in `generator/config.yaml` with a fixed seed (same settings, same data). Exchange rates are real monthly ECB rates (fetched on each run, so it needs internet) and holidays are real public holidays (`holidays` package). The raw tables keep typical source quirks, such as text timestamps, negative return lines and a repeated order header. The design is in `docs/generator_design.md`.
 
+## Loading the raw files
+
+```bash
+python -m ingest.load_raw    # about 10 seconds, loads the 11 files into the raw schema
+```
+
+Every column is loaded as text and every table is replaced on each run. After each table, the row count and the column names are checked against the file.
+
 ## Status
 
-Phase 0 (set-up), phase 1 (business understanding, `docs/brief.md`) and phase 2 (data generator, `generator/`) are done. Next: phase 3, loading the raw files into DuckDB. See `docs/project_plan.md`.
+Phase 0 (set-up), phase 1 (business understanding, `docs/brief.md`), phase 2 (data generator, `generator/`) and phase 3 (raw load, `ingest/`) are done. Next: phase 4, profiling the raw tables. See `docs/project_plan.md`.
