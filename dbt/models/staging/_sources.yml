@@ -1,0 +1,31 @@
+version: 2
+
+# bronze layer: loaded by Python (python -m ingest.load_raw), every column as text
+# dbt only reads these tables, the staging models (phase 5) select from them with source('raw', ...)
+sources:
+  - name: raw
+    schema: raw
+    description: Source tables as delivered by the shop's system (the generator), untouched.
+    tables:
+      - name: markets
+        description: One row per market, with currency and launch date.
+      - name: fx_rates
+        description: Monthly ECB exchange rates, currency units per 1 EUR.
+      - name: holidays
+        description: Public holidays per country and day.
+      - name: products
+        description: One row per SKU, base price and unit cost in EUR.
+      - name: campaigns
+        description: One row per market and campaign, with discount depth.
+      - name: customers
+        description: One row per account, profile and subscription dates.
+      - name: orders
+        description: Order header, repeated on every order line (source quirk).
+      - name: order_lines
+        description: Sale, return and cancel lines in local currency, returns and cancels negative.
+      - name: sessions
+        description: One row per website or app visit.
+      - name: emails
+        description: One row per email sent to a customer.
+      - name: paid_media
+        description: Paid media spend per market, day and channel, in local currency.
