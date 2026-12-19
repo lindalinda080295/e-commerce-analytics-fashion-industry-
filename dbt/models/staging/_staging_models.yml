@@ -1,0 +1,570 @@
+version: 2
+
+# staging (silver): one model per source table, renamed, cast, cleaned and tested
+# the tests turn the phase 4 profiling checks (notebooks/01_profiling.ipynb) into rules that run on every build
+
+models:
+  # ---------- group A: lookups ----------
+
+  - name: stg_markets
+    description: One row per market, with its currency and launch date.
+    columns:
+      - name: market_code
+        description: Two-letter market code (ES, FR, DE, IT, GB, PT, PL, IE).
+        data_tests:
+          - unique
+          - not_null
+      - name: country_name
+        data_tests:
+          - not_null
+      - name: currency_code
+        description: Currency of the market's orders and paid media spend.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["EUR", "GBP", "PLN"]
+      - name: launch_date
+        description: First day the market was open. No activity may happen before it.
+        data_tests:
+          - not_null
+
+  - name: stg_fx_rates
+    description: >
+      One row per currency and month, real monthly ECB rates.
+      An amount is converted to EUR by dividing it by the rate of its month.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["currency_code", "rate_month"]
+    columns:
+      - name: rate_month
+        description: First day of the month the rate applies to.
+        data_tests:
+          - not_null
+      - name: currency_code
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["EUR", "GBP", "PLN"]
+      - name: rate_per_eur
+        description: Currency units per 1 EUR.
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "> 0"
+          - dbt_utils.expression_is_true:
+              name: stg_fx_rates_eur_rate_is_1
+              arguments:
+                expression: "= 1"
+              config:
+                where: "currency_code = 'EUR'"
+
+  - name: stg_holidays
+    description: One row per market and public holiday (real holidays from the `holidays` package).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["market_code", "holiday_date"]
+    columns:
+      - name: market_code
+        description: Called `country` in the source, but it holds market codes.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_markets')
+                field: market_code
+      - name: holiday_date
+        data_tests:
+          - not_null
+      - name: holiday_name
+        data_tests:
+          - not_null
+
+  - name: stg_products
+    description: One row per SKU, with its place in the product hierarchy and its price and cost in EUR.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: stg_products_cost_below_price
+          arguments:
+            expression: "unit_cost_eur < base_price_eur"
+    columns:
+      - name: sku
+        data_tests:
+          - unique
+          - not_null
+      - name: category
+        description: Top level of the hierarchy. Every subcategory belongs to one category only (singular test).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["backpacks", "dresses", "handbags", "jeans", "jewellery", "knitwear",
+                         "nightwear", "outerwear", "scarves_hats", "shirts_blouses", "skirts", "socks",
+                         "sweatshirts", "swimwear", "t_shirts", "tops", "trousers", "underwear"]
+      - name: subcategory
+        data_tests:
+          - not_null
+      - name: base_price_eur
+        description: List price before any discount, in EUR. Same in every market.
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "> 0"
+      - name: unit_cost_eur
+        description: Cost of one unit, in EUR.
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "> 0"
+      - name: launch_date
+        description: First day the SKU could be sold.
+        data_tests:
+          - not_null
+
+  # ---------- group B: profiles ----------
+
+  - name: stg_campaigns
+    description: >
+      One row per market and campaign, with its own discount depth.
+      The family "Promo" of the source is split by name into "Capsule drop" and "Free shipping",
+      and 3 campaigns with reversed dates are swapped back (flag has_swapped_dates).
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: stg_campaigns_end_on_or_after_start
+          arguments:
+            expression: "end_date >= start_date"
+      - dbt_utils.expression_is_true:
+          name: stg_campaigns_inside_extract
+          arguments:
+            expression: "start_date >= date '{{ var('extract_start_date') }}' and end_date <= date '{{ var('extract_end_date') }}'"
+    columns:
+      - name: campaign_id
+        data_tests:
+          - unique
+          - not_null
+      - name: market_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_markets')
+                field: market_code
+      - name: campaign_name
+        description: Name with year and number, for example "Capsule drop 2024 #3".
+        data_tests:
+          - not_null
+      - name: campaign_family
+        description: Kind of campaign. The campaign analysis (phase 11) measures lift per family.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                # '' is an escaped apostrophe: dbt puts each value in single quotes in SQL
+                values: ["Winter sale", "Summer sale", "Clearance", "Black Friday", "Back to school",
+                         "Gifting deadline", "Valentine''s Day", "Capsule drop", "Free shipping"]
+      - name: start_date
+        data_tests:
+          - not_null
+      - name: end_date
+        description: Last day of the campaign (included).
+        data_tests:
+          - not_null
+      - name: has_swapped_dates
+        description: True when the source had the end date before the start date.
+        data_tests:
+          - not_null
+      - name: discount_depth
+        description: Share taken off the list price, 0.30 = 30%. 0 for campaigns without a discount.
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "between 0 and 1"
+
+  - name: stg_customers
+    description: >
+      One row per registered account. Guest orders (customer_id = 0) have no row here.
+      Empty subscription and unsubscription dates are states (never subscribed, still subscribed), not missing data.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: stg_customers_subscription_after_creation
+          arguments:
+            expression: "subscription_date >= creation_date"
+      - dbt_utils.expression_is_true:
+          name: stg_customers_unsubscription_after_creation
+          arguments:
+            expression: "unsubscription_date >= creation_date"
+      - dbt_utils.expression_is_true:
+          name: stg_customers_unsubscribed_only_if_subscribed
+          arguments:
+            expression: "subscription_date is not null"
+          config:
+            where: "unsubscription_date is not null"
+      - dbt_utils.expression_is_true:
+          name: stg_customers_age_16_to_100_at_creation
+          arguments:
+            expression: "birth_date between creation_date - interval 100 year and creation_date - interval 16 year"
+    columns:
+      - name: customer_id
+        data_tests:
+          - unique
+          - not_null
+      - name: market_code
+        description: Called `country` in the source, but it holds market codes.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_markets')
+                field: market_code
+      - name: creation_date
+        description: Day the account was created. Empty for 1,000 accounts (see is_creation_date_missing).
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "<= date '{{ var('extract_end_date') }}'"
+      - name: is_creation_date_missing
+        data_tests:
+          - not_null
+      - name: birth_date
+        description: Empty for about 70% of accounts.
+      - name: gender
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["female", "male", "unknown"]
+      - name: subscription_date
+        description: Last day the customer subscribed to the newsletter. Empty = never subscribed.
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "<= date '{{ var('extract_end_date') }}'"
+      - name: unsubscription_date
+        description: Last day the customer unsubscribed. Empty = still subscribed.
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "<= date '{{ var('extract_end_date') }}'"
+      - name: is_resubscribed
+        description: >
+          True when the unsubscription date is before the subscription date: the customer unsubscribed
+          and subscribed again, and the source keeps only the last subscription date.
+          The customer counts as subscribed from subscription_date on.
+        data_tests:
+          - not_null
+
+  # ---------- group C: orders ----------
+
+  - name: stg_orders
+    description: >
+      One row per order (the source repeats the header on every line).
+      order_ts is read from day-first text with a fixed format. Guest orders keep customer_id = 0 and get is_guest = true.
+    columns:
+      - name: order_id
+        data_tests:
+          - unique
+          - not_null
+      - name: order_ts
+        description: Order time, read with the format %d/%m/%Y %H:%M:%S.
+        data_tests:
+          - not_null
+      - name: order_date
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "between date '{{ var('extract_start_date') }}' and date '{{ var('extract_end_date') }}'"
+      - name: customer_id
+        description: Account that placed the order. 0 = guest checkout, which has no row in stg_customers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_customers')
+                field: customer_id
+              config:
+                where: "customer_id <> 0"
+      - name: is_guest
+        data_tests:
+          - not_null
+      - name: market_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_markets')
+                field: market_code
+      - name: currency_code
+        description: Always the market's currency (singular test).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["EUR", "GBP", "PLN"]
+      - name: channel
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["web", "app"]
+
+  - name: stg_order_lines
+    description: >
+      One row per order line: sale, return and cancel lines as delivered, returns and cancels negative.
+      Amounts in local currency and in EUR, converted with the rate of the order's month.
+      Joins stg_orders and stg_fx_rates for the rate, the only join in staging.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["order_id", "line_nr"]
+      - dbt_utils.expression_is_true:
+          name: stg_order_lines_sale_lines_positive
+          arguments:
+            expression: "qty > 0 and gross_local > 0 and discount_local >= 0"
+          config:
+            where: "line_type = 'SALE'"
+      - dbt_utils.expression_is_true:
+          name: stg_order_lines_return_cancel_lines_negative
+          arguments:
+            expression: "qty < 0 and gross_local < 0 and discount_local <= 0"
+          config:
+            where: "line_type in ('RETURN', 'CANCEL')"
+      - dbt_utils.expression_is_true:
+          name: stg_order_lines_discount_not_above_gross
+          arguments:
+            expression: "abs(discount_local) <= abs(gross_local)"
+    columns:
+      - name: order_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+      - name: line_nr
+        description: >
+          Line number inside the order. Return and cancel lines get new numbers after the sale lines,
+          so line_nr does not link a return to its sale line. Link by order_id + sku instead.
+        data_tests:
+          - not_null
+      - name: sku
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_products')
+                field: sku
+      - name: line_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["SALE", "RETURN", "CANCEL"]
+      - name: qty
+        description: Units, negative on return and cancel lines.
+        data_tests:
+          - not_null
+      - name: currency_code
+        description: Currency of the order, from stg_orders.
+        data_tests:
+          - not_null
+      - name: gross_local
+        description: Value at list price before discount, in local currency.
+        data_tests:
+          - not_null
+      - name: discount_local
+        description: Discount on the line, in local currency. Same sign as gross.
+        data_tests:
+          - not_null
+      - name: rate_per_eur
+        description: Rate of the order's month used for the conversion.
+        data_tests:
+          - not_null
+      - name: gross_eur
+        description: gross_local / rate_per_eur. Empty only if the order or its rate is missing, which fails this test.
+        data_tests:
+          - not_null
+      - name: discount_eur
+        data_tests:
+          - not_null
+      - name: movement_date
+        description: Day the line is booked. Order day for sales, return or cancel day for the others.
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "<= date '{{ var('extract_end_date') }}'"
+
+  # ---------- group D: activity ----------
+
+  - name: stg_sessions
+    description: >
+      One row per website or app visit. A session with an order_id is a converted session,
+      and its traffic_channel is the last-click channel of that order (ROAS rule in docs/brief.md).
+      About 30% of orders have no session and stay "unattributed".
+    columns:
+      - name: session_id
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Empty when the visitor was not logged in (about 61%).
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_customers')
+                field: customer_id
+      - name: session_ts
+        description: Start of the visit.
+        data_tests:
+          - not_null
+      - name: session_date
+        description: Can be the day before the order date, for visits that pass midnight.
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "between date '{{ var('extract_start_date') }}' and date '{{ var('extract_end_date') }}'"
+      - name: market_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_markets')
+                field: market_code
+      - name: platform
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["web", "app"]
+      - name: traffic_channel
+        description: Where the visit came from. The four paid channels have the same names as in stg_paid_media.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["affiliate", "direct", "display", "email", "organic_search",
+                         "paid_search", "paid_social", "referral"]
+      - name: added_to_cart
+        data_tests:
+          - not_null
+      - name: order_id
+        description: >
+          Order placed in this visit, empty if none. Unique, so an order is never credited to two sessions.
+          A converted session agrees with its order (singular test assert_converted_session_matches_order).
+        data_tests:
+          - unique
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+      - name: is_converted
+        description: True when the visit ended in an order.
+        data_tests:
+          - not_null
+
+  - name: stg_emails
+    description: One row per email sent to a customer, with delivered, opened and clicked flags.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["customer_id", "send_date", "email_type"]
+      - dbt_utils.expression_is_true:
+          name: stg_emails_opened_only_if_delivered
+          arguments:
+            expression: "is_delivered"
+          config:
+            where: "is_opened"
+      - dbt_utils.expression_is_true:
+          name: stg_emails_clicked_only_if_opened
+          arguments:
+            expression: "is_opened"
+          config:
+            where: "is_clicked"
+    columns:
+      - name: customer_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_customers')
+                field: customer_id
+      - name: send_date
+        description: >
+          A few emails are sent before the subscription_date in stg_customers. This is the resubscribe
+          history problem (is_resubscribed), not wrong emails, so it is not tested.
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "between date '{{ var('extract_start_date') }}' and date '{{ var('extract_end_date') }}'"
+      - name: email_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["campaign", "newsletter", "welcome"]
+      - name: is_delivered
+        data_tests:
+          - not_null
+      - name: is_opened
+        data_tests:
+          - not_null
+      - name: is_clicked
+        data_tests:
+          - not_null
+
+  - name: stg_paid_media
+    description: >
+      One row per market, day and paid channel. Spend in local currency and in EUR,
+      converted with the rate of the spend month. The currency comes from stg_markets.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["spend_date", "market_code", "channel"]
+    columns:
+      - name: spend_date
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "between date '{{ var('extract_start_date') }}' and date '{{ var('extract_end_date') }}'"
+      - name: market_code
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_markets')
+                field: market_code
+      - name: channel
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["affiliate", "display", "paid_search", "paid_social"]
+      - name: currency_code
+        description: The market's currency, from stg_markets.
+        data_tests:
+          - not_null
+      - name: spend_local
+        data_tests:
+          - not_null
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: ">= 0"
+      - name: rate_per_eur
+        description: Rate of the spend month used for the conversion.
+        data_tests:
+          - not_null
+      - name: spend_eur
+        description: spend_local / rate_per_eur. Empty only if the rate is missing, which fails this test.
+        data_tests:
+          - not_null

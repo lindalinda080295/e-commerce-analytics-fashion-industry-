@@ -31,6 +31,7 @@ pip install -r requirements.txt
 # dbt runs from the dbt folder, which holds its own profiles.yml
 cd dbt
 dbt debug    # checks the connection to data/warehouse/retail.duckdb
+dbt deps     # installs the dbt_utils package (extra tests) into dbt_packages/
 ```
 
 The DuckDB file is created on first connection. Set `RETAIL_DUCKDB_PATH` to use another location. Notebooks use the kernel "Python (retail-analytics)" (`python -m ipykernel install --user --name retail-analytics`).
@@ -63,6 +64,17 @@ Every column is loaded as text and every table is replaced on each run. After ea
 
 `notebooks/01_profiling.ipynb` checks the raw tables before any cleaning: keys, relationships, empty values, types, category values, dates and sign rules. Its last section lists every finding with the rule the staging models follow, for example that `order_ts` is day-first text and that the campaign family "Promo" mixes two kinds of campaign.
 
+## Building the staging models
+
+```bash
+cd dbt
+dbt build --select staging    # builds the 11 staging views and runs their 137 tests
+```
+
+There is one `stg_*` view per raw table (`dbt/models/staging/`). Each one renames columns, casts the text to real types and fixes the problems found in profiling: `order_ts` is read with a fixed day-first format, the repeated order header becomes one row per order, the family "Promo" is split by campaign name, and reversed campaign dates are swapped back. Order lines and paid media spend are converted to EUR with the monthly rate (the order's month for order lines, also for returns), and the local amount is kept too. These two models are the only joins in staging, because the source has no rate on the row itself.
+
+The tests turn the profiling checks into rules that run on every build: unique keys, no orphan ids, accepted values, signs (sale lines positive, return and cancel lines negative), dates inside the extract and in the right order. The singular tests in `dbt/tests/` cover rules that need more than one table, for example that a return is never booked before its order. If a new load breaks a rule, the build fails instead of giving wrong numbers.
+
 ## Status
 
-Phase 0 (set-up), phase 1 (business understanding, `docs/brief.md`), phase 2 (data generator, `generator/`), phase 3 (raw load, `ingest/`) and phase 4 (profiling, `notebooks/01_profiling.ipynb`) are done. Next: phase 5, the dbt staging models. See `docs/project_plan.md`.
+Phase 0 (set-up), phase 1 (business understanding, `docs/brief.md`), phase 2 (data generator, `generator/`), phase 3 (raw load, `ingest/`), phase 4 (profiling, `notebooks/01_profiling.ipynb`) and phase 5 (dbt staging, `dbt/models/staging/`) are done. Next: phase 6, EDA on the staging data. See `docs/project_plan.md`.

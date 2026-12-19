@@ -12,6 +12,11 @@ analysis-paths: ["analyses"]
 target-path: target
 clean-targets: [target, dbt_packages]
 
+# period of the source extract, read in models and tests with {{ var('extract_end_date') }}
+vars:
+  extract_start_date: "2024-01-01"
+  extract_end_date: "2025-12-31"
+
 # raw tables are loaded by Python into the `raw` schema (phase 3), dbt never writes there
 models:
   retail_analytics:
