@@ -22,3 +22,4 @@ dash==2.17.1
 
 # notebooks
 jupyter==1.1.1
+kaleido==0.2.1               # PNG copy of each Plotly chart, so GitHub shows it. 1.x needs plotly 6

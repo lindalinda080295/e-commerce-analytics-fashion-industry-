@@ -18,6 +18,7 @@ No real company data is used. The shop is a simulated online fashion retailer: a
 | `notebooks/`      | EDA and analysis notebooks                              |
 | `forecasting/`    | walk-forward forecasting code                           |
 | `dashboard/`      | Plotly Dash app                                         |
+| `theme/`          | shared colour palette and chart style (notebooks and dashboard) |
 
 ## Set-up
 
