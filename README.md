@@ -76,6 +76,19 @@ There is one `stg_*` view per raw table (`dbt/models/staging/`). Each one rename
 
 The tests turn the profiling checks into rules that run on every build: unique keys, no orphan ids, accepted values, signs (sale lines positive, return and cancel lines negative), dates inside the extract and in the right order. The singular tests in `dbt/tests/` cover rules that need more than one table, for example that a return is never booked before its order. If a new load breaks a rule, the build fails instead of giving wrong numbers.
 
+## Exploring the data (EDA)
+
+Four notebooks look at how the shop behaves, on the staging views. They treat the data as unknown: every analysis decision for the later phases comes from a finding here, not from the generator's settings.
+
+| Notebook | Topic |
+|---|---|
+| `notebooks/02a_eda_sales.ipynb` | sales over time: growth, returns by booking date, weekdays, months, holidays, campaigns, a new market, how thin the forecast series are |
+| `notebooks/02b_eda_products.ipynb` | products, category mix and seasons, shelf prices, discounts, margin, returns |
+| `notebooks/02c_eda_customers.ipynb` | customers: who buys, how often, when they come back, returners, value concentration, the observation window |
+| `notebooks/02d_eda_traffic_marketing.ipynb` | sessions and the funnel, paid media spend, last-click ROAS, emails |
+
+Each section ends with a takeaway (the finding and what we do with it), and each notebook ends with a table of rules for the next phases. Every effect a takeaway relies on has a 95% confidence interval, and outliers are checked with a robust z-score before anything is removed (nothing was). Shared helpers are in `notebooks/eda_utils.py`, and the colour palette shared with the dashboard is in `theme/`. Each chart is saved as an interactive Plotly chart and as a picture, so GitHub can show it.
+
 ## Status
 
-Phase 0 (set-up), phase 1 (business understanding, `docs/brief.md`), phase 2 (data generator, `generator/`), phase 3 (raw load, `ingest/`), phase 4 (profiling, `notebooks/01_profiling.ipynb`) and phase 5 (dbt staging, `dbt/models/staging/`) are done. Next: phase 6, EDA on the staging data. See `docs/project_plan.md`.
+Phase 0 (set-up), phase 1 (business understanding, `docs/brief.md`), phase 2 (data generator, `generator/`), phase 3 (raw load, `ingest/`), phase 4 (profiling, `notebooks/01_profiling.ipynb`), phase 5 (dbt staging, `dbt/models/staging/`) and phase 6 (EDA, `notebooks/02a` to `02d`) are done. Next: phase 7, the dbt intermediate models. See `docs/project_plan.md`.
