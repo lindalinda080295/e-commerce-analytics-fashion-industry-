@@ -156,4 +156,19 @@ def robust_z(x) -> pd.Series:
     x = pd.Series(x, dtype=float)
     median = x.median()
     mad = (x - median).abs().median()
+    if mad == 0:   # more than half of the values are equal: use the mean absolute deviation instead
+        return (x - median) / (1.253314 * (x - median).abs().mean())
     return 0.6745 * (x - median) / mad
+
+
+def proportion_ci(successes, n, level: float = 0.95):
+    """95% confidence interval of a rate from counts (Wilson interval), for rates computed in SQL
+    where the single rows are too many to bring into pandas (sessions, emails). Works on numbers or columns.
+    Returns the rate, the lower and the upper bound, all in percent."""
+    k = np.asarray(successes, dtype=float)
+    n = np.asarray(n, dtype=float)
+    z = NormalDist().inv_cdf(1 - (1 - level) / 2)
+    p = k / n
+    centre = (p + z ** 2 / (2 * n)) / (1 + z ** 2 / n)
+    half = z * np.sqrt(p * (1 - p) / n + z ** 2 / (4 * n ** 2)) / (1 + z ** 2 / n)
+    return 100 * p, 100 * (centre - half), 100 * (centre + half)
